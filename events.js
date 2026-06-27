@@ -133,6 +133,7 @@ export async function wixStores_onOrderPaid(event) {
             console.log(`-- Line item ${index + 1} --`);
             console.log("Product ID:", item.productId);
             console.log("item.sku:", item.sku);
+            console.log("item.quantity", item.quantity);
             console.log("item.physicalProperties:", JSON.stringify(item.physicalProperties, null, 2));
             console.log("item.customTextFields:", JSON.stringify(item.customTextFields, null, 2));
             console.log("item.options:", JSON.stringify(item.options, null, 2));
