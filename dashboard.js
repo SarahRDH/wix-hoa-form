@@ -115,17 +115,33 @@ $w.onReady(() => {
   countOtherTablesResults();
 
   $w('#dropdown6').onChange(async (event) => {
+    // clear the other dropdowns and radio group selection when a dropdown is changed
+    $w('#dropdown8').value = '';
+    $w('#dropdown9').value = '';
+    $w('#radioGroup1').value = '';
     countCurrentViewResults() 
   });
   $w('#dropdown8').onChange(async (event) => {
+    // clear the other dropdowns and radio group selection when a dropdown is changed
+    $w('#dropdown6').value = '';
+    $w('#dropdown9').value = '';
+    $w('#radioGroup1').value = '';
     countCurrentViewResults() 
   });
   $w('#dropdown9').onChange(async (event) => {
+    // clear the other dropdowns and radio group selection when a dropdown is changed
+    $w('#dropdown8').value = '';
+    $w('#dropdown6').value = '';
+    $w('#radioGroup1').value = '';
     countCurrentViewResults() 
   });
 
   $w('#radioGroup1').onChange(async (event) => {
     const selectedView = event.target.value;
+    // clear the dropdowns when a radio group selection is made
+    $w('#dropdown8').value = '';
+    $w('#dropdown9').value = '';
+    $w('#dropdown6').value = '';
 
     if (selectedView === 'viewAll') {
       await showViewAll();
@@ -273,3 +289,57 @@ async function countOtherTablesResults() {
 
 $w('#text159').onClick($w('#box2').collapse);
 $w('#button12').onClick($w('#box2').expand);
+
+// if the form_property_address in collection formSubsRecMember matches an address in collection Import1, copy entry from collection formSubsRecMember and add it to collection FormSubsHoaDuesTier3
+if (wixData) {
+  wixData.query('formSubsRecMember')
+    .isNotEmpty('form_property_address')
+    .limit(1000)
+    .find()
+    .then(res => {
+      const recMembers = res.items;
+      console.log('Found recMembers with addresses:', recMembers.length);
+      recMembers.forEach(recMember => {
+        wixData.query('Import1')
+          .eq('full_address', recMember.form_property_address)
+          .find()
+          .then(importRes => {
+            if (importRes.items.length > 0) {
+              const matchingAddress = importRes.items[0].full_address;
+              console.log('Matching address found for recMember:', matchingAddress);
+              const newEntry = {
+                form_property_address: matchingAddress,
+                first_name: recMember.first_name,
+                last_name: recMember.last_name,
+                payment_successful_date: recMember.payment_successful_date,
+                form_email: recMember.form_email,
+                form_phone_number: recMember.form_phone_number,
+                form_has_key_fob: recMember.form_has_key_fob,
+                form_key_fob_01: recMember.form_key_fob_01,
+                form_key_fob_02: recMember.form_key_fob_02,
+                form_key_fob_03: recMember.form_key_fob_03,
+                form_key_fob_04: recMember.form_key_fob_04,
+                form_key_fob_05: recMember.form_key_fob_05,
+                form_adults: recMember.form_adults,
+                form_dependents: recMember.form_dependents,
+                form_documents_signed: recMember.form_documents_signed,
+                form_signature: recMember.form_signature,
+                form_product_sku_01: recMember.form_product_sku_01,
+                form_name: recMember.form_name_01
+              };
+              // Insert the new entry onto the table that is displayed on the dashboard
+              // Only insert if form_property_address in FormSubsHoaDuesTier3 doesn't already have that address to avoid duplicates
+              wixData.query('FormSubsHoaDuesTier3')
+                .eq('form_property_address', matchingAddress)
+                .find()
+                .then(hoaRes => {
+                  if (hoaRes.items.length === 0) {
+                    console.log('Inserting new entry into FormSubsHoaDuesTier3 for address:', matchingAddress);
+                    wixData.insert('FormSubsHoaDuesTier3', newEntry);
+                  }
+                });
+            }
+          });
+      });
+    });
+}
