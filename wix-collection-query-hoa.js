@@ -1599,8 +1599,8 @@ async function submitHoaForm() {
         formErrorMessage.text = '';
         
         // Validate required fields
-        const firstName = formFirstName.value?.trim();
-        const lastName = formLastName.value?.trim();
+        const firstName = formFirstName.value?.trim().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
+        const lastName = formLastName.value?.trim().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
         const phone = formPhone.value?.trim();
         const email = formEmail.value?.trim();
         const signature = formSignature ? formSignature.value : null;
