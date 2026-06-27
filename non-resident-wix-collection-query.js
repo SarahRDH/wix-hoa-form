@@ -41,22 +41,25 @@ export async function nonResidentLogic({ isNonResident, recMemberElem, addressIn
             nonResDropdownBox.expand();
             nonResInputBox.collapse();
             try {
-                const result = await wixData.query('nonResidentsMainCollection').find();
-                const items = (result && result.items) ? result.items : [];
-                const options = items.map(i => ({ label: String(i.full_address || ''), value: String(i.full_address || '') }));
+                const result = await wixData.query('nonResidentsMainCollection')
+                    .eq('rec_dues_paid', true)
+                    .or(
+                        wixData.query('nonResidentsMainCollection')
+                        .eq('override_rec_dues', true)
+                    )
+                    .ascending('full_address')
+                    .limit(1000)
+                    .find();
 
+                const options = result.items.map(item => ({
+                    label: String(item.full_address || ''),
+                    value: String(item.full_address || '')
+                }));
                 if (addressDropdownElem) {
                     try {
                         // If the column rec_dues_paid is true, only include those addresses
-                        const filteredOptions = options.filter(opt => {
-                            const item = items.find(i => String(i.full_address || '') === String(opt.value || ''));
-                            return item && (item.rec_dues_paid === true || item.override_rec_dues === true);
-                        });
-
-                        addressDropdownElem.options = filteredOptions;
-                        if (typeof addressDropdownElem.expand === 'function') addressDropdownElem.expand();
-                        console.log('nonResidentLogic: Populated nonResidentAddressDropdown with', filteredOptions.length, 'options');
-
+                        addressDropdownElem.options = options;
+                        console.log('Dropdown options:', options.length);
                         // Return a promise that resolves to true when the user selects an address from dropdown
                         return await new Promise((resolve) => {
                             const changeHandler = () => {
