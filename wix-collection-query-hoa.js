@@ -622,17 +622,15 @@ $w.onReady(function () {
             isResident = true;
             residentBox.expand();
             residentAddressDropdown.expand();
-            residentDropdownMessage.show();
             nonResidentRecMemberQuestion.collapse();
             $w('#text126').hide(); //non-resident registration closed message
         } else {
             isNonResident = true;
-            $w('#text126').hide(); //non-resident registration closed message
-            nonResidentBox.expand();
-            nonResidentRecMemberQuestion.expand();
+            $w('#text126').show(); //non-resident registration closed message - change this to 'hide()' when we are selling non-resident passes, and uncomment the lines below.
+            // nonResidentBox.expand(); 
+            // nonResidentRecMemberQuestion.expand();
             residentBox.collapse();
             residentAddressDropdown.collapse();
-            residentDropdownMessage.hide();
         }
     });
 
@@ -672,7 +670,7 @@ $w.onReady(function () {
         selectedAddress = nonResHouseholdId;
         if(!nonResHouseholdId || nonResHouseholdId === 'undefined') { 
             selectProductStatebox.collapse();
-            console.log('No resident address was entered.');
+            console.log('No nonresident address was entered.');
             return;
         } else {
             selectProductStatebox.expand();
@@ -687,7 +685,7 @@ $w.onReady(function () {
         selectedAddress = nonResHouseholdId;
         if (!nonResHouseholdId || nonResHouseholdId === 'undefined') { 
             selectProductStatebox.collapse();
-            console.log('No resident address was entered.');
+            console.log('No nonresident address was entered.');
             return;
         } else {
             selectProductStatebox.expand();
@@ -699,6 +697,7 @@ $w.onReady(function () {
 
     // When resident address chosen, decide which statebox to show
     residentAddressDropdown.onChange(async () => {
+        residentDropdownMessage.hide();
         const householdId = residentAddressDropdown.value;
         selectedAddress = householdId; // Store selected address globally
 
@@ -710,6 +709,7 @@ $w.onReady(function () {
         if (!householdId || householdId === 'undefined') { 
             selectProductStatebox.collapse();
             console.log('No resident address was entered.');
+            residentDropdownMessage.show();
             return;
         }
         
@@ -723,6 +723,7 @@ $w.onReady(function () {
         tierNumber = '';
         formName = '';
         formCollectionName = '';
+        residentDropdownMessage.hide();
         
         console.log('Searching datasetResidents...');
 
