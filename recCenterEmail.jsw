@@ -109,6 +109,7 @@ export async function emailRecCenterForm({ collectionId, residentAddress, orderI
         const formAdults      = safe(form.form_adults);
         const formDependents  = safe(form.form_dependents);
         const formHasKeyFob   = safe(form.form_has_key_fob);
+        const keyFobQuantity  = safe(form.form_key_fob_quantity);
         const formSkuFromForm = safe(form.form_product_sku_01);
         const documentsSigned = safe(form.form_documents_signed);
 
@@ -176,6 +177,7 @@ export async function emailRecCenterForm({ collectionId, residentAddress, orderI
                 formAdults,
                 formDependents,
                 formHasKeyFob,
+                keyFobQuantity,
                 fobNumbers,
                 formSkuFromForm,
                 documentsSigned,

@@ -4,20 +4,29 @@ import { emailRecCenterForm } from 'backend/recCenterEmail.jsw';
 const RESIDENTS_COLLECTION = "Import1"; 
 const NON_RESIDENTS_COLLECTION = "nonResidentsMainCollection";
 
+function appendPaymentAmount(item, paymentAmount) {
+    if (paymentAmount === null) return;
+    item.payment_notes = item.payment_notes
+        ? `${item.payment_notes}, ${paymentAmount}`
+        : paymentAmount;
+}
+
 // Helper: update payment_successful_date on the NEWEST matching form submission
-async function updateCollectionPaymentDate(collectionId, residentAddress, paymentDate, formPayload = null) {
+async function updateCollectionPaymentDate(collectionId, residentAddress, paymentDate, formPayload = null, additionalFields = {}) {
     try {
         console.log(`Updating payment_successful_date in ${collectionId} for address:`, residentAddress);
 
         // If the order included a sanitized form payload with the inserted record id, prefer updating by id
-        if (formPayload && formPayload.form_record_id) {
-            const targetCollection = formPayload.form_collection || collectionId;
+        if (formPayload && formPayload.form_record_id &&
+            (!formPayload.form_collection || formPayload.form_collection === collectionId)) {
+            const targetCollection = collectionId;
             const formId = formPayload.form_record_id;
             try {
                 console.log(`Attempting to update by id ${formId} in collection ${targetCollection}`);
                 const existing = await wixData.get(targetCollection, formId);
                 if (existing) {
                     existing.payment_successful_date = paymentDate;
+                    Object.assign(existing, additionalFields);
                     const updated = await wixData.update(targetCollection, existing);
                     console.log(`Updated record by id in ${targetCollection}:`, JSON.stringify(updated, null, 2));
                     return;
@@ -44,6 +53,7 @@ async function updateCollectionPaymentDate(collectionId, residentAddress, paymen
         console.log(`Newest record in ${collectionId} for address ${residentAddress}:`, JSON.stringify(item, null, 2));
 
         item.payment_successful_date = paymentDate;
+        Object.assign(item, additionalFields);
 
         const updated = await wixData.update(collectionId, item);
         console.log(`Updated newest record in ${collectionId} for address ${residentAddress}:`, JSON.stringify(updated, null, 2));
@@ -123,6 +133,8 @@ export async function wixStores_onOrderPaid(event) {
         let updateRecMemberForms = false;
         let updateKeyFobForms = false;
         let updatePavilionForms = false;
+        let keyFobQuantity = 0;
+        let keyFobQuantityValid = true;
 
         let residentAddress = null;
         let formData = null; // will hold minimal metadata (form_record_id, form_collection)
@@ -168,6 +180,11 @@ export async function wixStores_onOrderPaid(event) {
                 }
                 if (REC_KEY_FOB_FORM_SKUS.includes(sku)) {
                     updateKeyFobForms = true;
+                    if (Number.isSafeInteger(item.quantity) && item.quantity > 0) {
+                        keyFobQuantity += item.quantity;
+                    } else {
+                        keyFobQuantityValid = false;
+                    }
                 }
                 if (PAVILION_FORM_SKUS.includes(sku)) {
                     updatePavilionForms = true;
@@ -261,6 +278,14 @@ export async function wixStores_onOrderPaid(event) {
         const paymentDate = new Date(); // you can also use new Date(event._createdDate) if present
         console.log("Using paymentDate:", paymentDate.toISOString());
 
+        const total = event.totals && event.totals.total;
+        const paymentAmount = typeof total === "number" && Number.isFinite(total) && total >= 0
+            ? `${event.currency ? `${event.currency} ` : ""}${total}`
+            : null;
+        if (paymentAmount === null && (hoaDuesPurchased || recDuesPurchased)) {
+            console.error("Cannot update payment_notes: paid order has no valid total:", event._id);
+        }
+
         // ---------------- Update Residents collection (hoa_dues_paid / rec_dues_paid) ----------------
         if (hoaDuesPurchased || recDuesPurchased) {
             const queryResult = await wixData.query(RESIDENTS_COLLECTION)
@@ -287,6 +312,9 @@ export async function wixStores_onOrderPaid(event) {
                 if (recDuesPurchased) {
                     resident.rec_dues_paid = true;
                 }
+                if (hoaDuesPurchased || orderSkus.includes("rec-center-resident")) {
+                    appendPaymentAmount(resident, paymentAmount);
+                }
 
                 console.log("Updating resident with:", {
                     hoa_dues_paid: resident.hoa_dues_paid,
@@ -302,9 +330,11 @@ export async function wixStores_onOrderPaid(event) {
         const updates = [];
         const emailUpdates = [];
 
-        // Helper to safely extract recordId from formData (may be null)
-        const getRecordId = () =>
-            formData && formData.form_record_id ? formData.form_record_id : null;
+        const getFormInfo = (collectionId) =>
+            formData && formData.form_record_id &&
+            (!formData.form_collection || formData.form_collection === collectionId)
+                ? formData
+                : null;
 
         if (updateTier1and2Forms) {
             updates.push(
@@ -321,7 +351,7 @@ export async function wixStores_onOrderPaid(event) {
                 residentAddress,
                 orderId: event._id,
                 skus: orderSkus,
-                recordId: getRecordId()
+                formInfo: getFormInfo("FormSubsHoaDuesTier3")
             });
         }
 
@@ -334,20 +364,26 @@ export async function wixStores_onOrderPaid(event) {
                 residentAddress,
                 orderId: event._id,
                 skus: orderSkus,
-                recordId: getRecordId()
+                formInfo: getFormInfo("formSubsRecMember")
             });
         }
 
         if (updateKeyFobForms) {
+            const keyFobFields = {};
+            if (keyFobQuantityValid && Number.isSafeInteger(keyFobQuantity)) {
+                keyFobFields.form_key_fob_quantity = keyFobQuantity;
+            } else {
+                console.error("Cannot update form_key_fob_quantity: invalid key-fob quantity in order:", event._id);
+            }
             updates.push(
-                updateCollectionPaymentDate("formSubsRecNewKeyFob", residentAddress, paymentDate, formData)
+                updateCollectionPaymentDate("formSubsRecNewKeyFob", residentAddress, paymentDate, formData, keyFobFields)
             );
             emailUpdates.push({
                 collectionId: "formSubsRecNewKeyFob",
                 residentAddress,
                 orderId: event._id,
                 skus: orderSkus,
-                recordId: getRecordId()
+                formInfo: getFormInfo("formSubsRecNewKeyFob")
             });
         }
 
@@ -360,7 +396,7 @@ export async function wixStores_onOrderPaid(event) {
                 residentAddress,
                 orderId: event._id,
                 skus: orderSkus,
-                recordId: getRecordId()
+                formInfo: getFormInfo("formSubsRecReservePavilion")
             });
         }
 
@@ -391,6 +427,12 @@ export async function wixStores_onOrderPaid(event) {
             if (orderSkus.includes('rec-center-non-resident')) {
                 console.log('Order contains ' + orderSkus.join(', ') + '; copying formSubsRecMember into nonResidentsMainCollection');
 
+                const existingNonResidents = await wixData.query(NON_RESIDENTS_COLLECTION)
+                    .eq('full_address', residentAddress)
+                    .descending('_createdDate')
+                    .limit(1)
+                    .find();
+
                 let formRecord = null;
 
                 // Prefer explicit form_record_id if present in order metadata
@@ -420,13 +462,20 @@ export async function wixStores_onOrderPaid(event) {
                     }
                 }
 
-                if (formRecord) {
+                if (existingNonResidents.items.length) {
+                    const nonResident = existingNonResidents.items[0];
+                    nonResident.rec_dues_paid = true;
+                    appendPaymentAmount(nonResident, paymentAmount);
+                    await wixData.update(NON_RESIDENTS_COLLECTION, nonResident);
+                    console.log('Updated existing non-resident record:', nonResident._id);
+                } else if (formRecord) {
                     const toInsert = {
                         full_address: formRecord.form_property_address || residentAddress,
                         rec_dues_paid: true,
                         source_form_id: formRecord._id,
                         source_form_collection: 'formSubsRecMember'
                     };
+                    appendPaymentAmount(toInsert, paymentAmount);
 
                     try {
                         const inserted = await wixData.insert(NON_RESIDENTS_COLLECTION, toInsert);
